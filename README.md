@@ -1,0 +1,127 @@
+# Korean Voice AI Chat
+
+한국어 실시간 음성 대화 웹 애플리케이션 모노레포입니다.  
+두 가지 실행 구성을 모두 포함하고 있습니다.
+
+1. **`local-workstation/`**: 워크스테이션 로컬 구동 버전 (**`Gemma 4 26B A4B` Q4 하이브리드 GPU/CPU + `Whisper small` CPU `int8` + `edge-tts`**)
+2. **`cloudflare-workers/`**: Cloudflare Workers + Workers AI 클라우드 배포 버전 (**`Gemma 4 26B A4B` + `Whisper large-v3-turbo` + 브라우저 한국어 TTS**)
+
+> **라이브 데모 (Cloudflare Workers AI)**  
+> https://korean-voice-ai.z28933227.workers.dev
+
+---
+
+## 두 가지 구성 비교
+
+| 항목 | `local-workstation/` (로컬) | `cloudflare-workers/` (클라우드) |
+| :--- | :--- | :--- |
+| **호스팅** | FastAPI + WebSocket (`http://localhost:8000`) | Cloudflare Workers (`*.workers.dev`, HTTPS) |
+| **대화 모델 (LLM)** | Ollama `gemma4:26b` (`Q4_K_M`, `think: false`) | `@cf/google/gemma-4-26b-a4b-it` (`enable_thinking: false`) |
+| **음성 인식 (STT)** | `faster-whisper` (`small`, CPU `int8`, 12 threads) | `@cf/openai/whisper-large-v3-turbo` |
+| **음성 출력 (TTS)** | `edge-tts` (`ko-KR-SunHiNeural` / `ko-KR-InJoonNeural`) | Web Speech API (브라우저 내장 한국어 음성) |
+| **외부/모바일 접속** | `cloudflared` 터널 (`start.ps1`) | 도메인 없이 기본 HTTPS 즉시 제공 |
+| **PC 전원 의존** | 로컬 PC 실행 필요 | 24시간 무중단 접속 가능 |
+
+---
+
+## 로컬 하드웨어 최적화 및 벤치마크
+
+**테스트 환경**
+- **CPU**: Intel Xeon w5-2455X (12코어 / 24스레드)
+- **RAM**: 128 GB
+- **GPU**: NVIDIA RTX A4000 (16 GB VRAM)
+
+### `Gemma 4 26B A4B` 양자화 및 VRAM 절감 전략
+`Gemma 4 26B A4B`는 전체 **26B 파라미터**, 토큰당 실제 연산 **~3.8B(Active 4B)** 구조의 MoE(Mixture-of-Experts) 모델입니다.
+
+| 구분 | 메모리/용량 | 비고 |
+| :--- | :---: | :--- |
+| 원본 정밀도 (`BF16`) | ~52 GB | 16GB VRAM 단독 구동 불가 |
+| 양자화 (`Q4_K_M`, 4-bit K-quant) | **~17 GB** | 원본 대비 약 **67% 용량 절감** |
+| **실측 GPU VRAM 점유** | **15,359 MiB / 16,376 MiB** (~15.0 GB) | **`ollama ps`: GPU 80% / CPU 20% 하이브리드** |
+| Whisper STT VRAM 점유 | **0 MB** | `Whisper small (int8)`을 Xeon 12코어 CPU로 분리 |
+| TTS VRAM 점유 | **0 MB** | `edge-tts` 사용 |
+
+### 실측 응답 속도
+
+| 구성 | LLM 생성 속도 | STT 지연 | LLM 첫 토큰 (STT 후) | 첫 음성 출력 (TTFA) | 전체 완료 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **로컬: `EXAONE 3.5 7.8B INT8` + `Whisper turbo GPU`** | — | 0.65초 | 0.08초 | 1.41초 | 2.28초 (2문장) |
+| **로컬: `Gemma 4 26B Q4` + `Whisper turbo CPU`** | **73.5 tok/s** (0.64초) | 4.59초 | 0.39초 | 5.55초 | 7.65초 (3문장) |
+| **로컬 최종: `Gemma 4 26B Q4` + `Whisper small CPU`** | **73.5 tok/s** (0.64초) | **1.96초** | **0.29초** | **2.79초** | **4.05초** (3문장) |
+| **Cloudflare: `Gemma 4 26B A4B` + `Whisper turbo`** | ~0.67초 TTFT | 1.43~2.43초 | 0.67초 | — | 0.93초 (LLM 단독) |
+
+---
+
+## 주요 기능
+
+- **자동 대화 모드 (VAD)**: 말이 끝나면 자동으로 인식·전송하고, AI 답변 재생이 끝나면 다시 듣기 모드로 복귀
+- **수동 버튼 모드**: 버튼을 눌러 녹음 시작 / 전송
+- **문장 단위 스트리밍 TTS**: 답변 전체가 끝나기를 기다리지 않고 첫 문장이 완성되는 즉시 음성 출력 시작
+- **말 끊기 / 중지 (Barge-in)**: AI가 생각 중이거나 말하는 도중 즉시 중단
+- **텍스트 입력 폴백**: 마이크가 없는 환경에서도 일반 채팅으로 동일하게 대화 가능
+- **모바일 대응 다크 글래스모피즘 UI**: 상태별 애니메이션 오브 (`대기 / 듣는 중 / 인식 중 / 생각 중 / 말하는 중`)
+
+---
+
+## 디렉터리 구조
+
+```text
+korean-voice-ai/
+├── local-workstation/          # 로컬 GPU/CPU 워크스테이션 서버 (FastAPI + WebSocket)
+│   ├── server.py               # CUDA 12 DLL 자동 등록, truststore, Whisper + Ollama + edge-tts
+│   ├── requirements.txt        # Python 3.12 패키지 목록
+│   ├── start.ps1               # Ollama · FastAPI · Cloudflare Tunnel 원클릭 실행
+│   └── static/
+│       ├── index.html
+│       ├── styles.css
+│       └── app.js
+├── cloudflare-workers/         # Cloudflare Workers + Workers AI 배포 프로젝트
+│   ├── cloudflare.config.ts    # cf CLI 설정 (AI 바인딩, 로그·트레이스 활성화)
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   └── src/
+│       ├── index.ts            # /api/stt, /api/chat (SSE), /api/health, 정적 UI 라우팅
+│       └── ui.ts               # 반응형 음성 대화 웹 UI
+├── .gitignore
+└── README.md
+```
+
+---
+
+## 빠른 시작
+
+### 1. 로컬 워크스테이션 실행 (`local-workstation/`)
+
+**사전 요구사항**: Python 3.12, Ollama, (외부 링크 필요 시) `cloudflared`
+
+```powershell
+# 1) Ollama 모델 다운로드
+ollama pull gemma4:26b
+
+# 2) Python 3.12 가상환경 생성 및 의존성 설치
+cd local-workstation
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+
+# 3) 서버 실행
+.\.venv\Scripts\python -m uvicorn server:app --host 0.0.0.0 --port 8000
+```
+
+브라우저에서 `http://localhost:8000`으로 접속하세요.  
+*(사내/학교 TLS 검사 프록시 환경에서도 동작하도록 `truststore.inject_into_ssl()`이 기본 적용되어 있습니다.)*
+
+### 2. Cloudflare Workers 배포 (`cloudflare-workers/`)
+
+**사전 요구사항**: Node.js 22.18+ (`cf` CLI)
+
+```powershell
+npm install --global cf
+cd cloudflare-workers
+npm install
+cf auth login
+cf deploy
+```
+
+> 참고: `workers.dev` 도메인을 사용하므로 별도 개인 도메인 없이 무료 HTTPS 웹 링크가 발급됩니다.

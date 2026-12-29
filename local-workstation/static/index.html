@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>음성 AI 대화 · Gemma 4 26B</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="conn-dot" id="connDot" title="연결 상태"></span>
+        <h1>음성 AI 대화</h1>
+        <span class="badge">Gemma 4 26B A4B (Q4) · Whisper Small CPU</span>
+      </div>
+      <div class="topbar-actions">
+        <select id="voiceSelect" class="voice-select" aria-label="음성 선택">
+          <option value="ko-KR-SunHiNeural">선희 (여성)</option>
+          <option value="ko-KR-InJoonNeural">인준 (남성)</option>
+        </select>
+        <button id="clearBtn" class="icon-btn" title="대화 초기화">초기화</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="orb-stage" aria-live="polite">
+        <div class="orb-wrap" id="orbWrap" data-state="idle">
+          <div class="volume-ring" id="volumeRing"></div>
+          <div class="orb-ring orb-ring-2"></div>
+          <div class="orb-ring orb-ring-1"></div>
+          <button class="orb" id="orbBtn" title="마이크 시작/중지">
+            <span class="orb-icon" id="orbIcon">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+                <line x1="8" y1="21" x2="16" y2="21" />
+              </svg>
+            </span>
+          </button>
+        </div>
+        <div class="state-label" id="stateLabel">대기 중</div>
+        <div class="state-hint" id="stateHint">마이크 버튼을 눌러 대화를 시작하세요</div>
+      </section>
+
+      <section class="chat-panel" id="chatLog" aria-label="대화 내역">
+        <div class="empty-msg" id="emptyMsg">
+          말씀하시거나 아래 입력창에 메시지를 입력하면<br />
+          Gemma 4 26B가 한국어 음성과 텍스트로 대답합니다.
+        </div>
+      </section>
+    </main>
+
+    <footer class="controls">
+      <div class="mode-row">
+        <div class="mode-toggle" role="group" aria-label="대화 모드">
+          <button class="mode-btn active" id="modeAuto" data-mode="auto">자동 대화 (말 끝나면 자동 전송)</button>
+          <button class="mode-btn" id="modeManual" data-mode="manual">수동 버튼</button>
+        </div>
+        <button id="interruptBtn" class="interrupt-btn" disabled>말 끊기 / 중지</button>
+      </div>
+
+      <div class="action-row">
+        <button id="micBtn" class="mic-btn" title="마이크 시작/중지">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+          </svg>
+          <span id="micBtnLabel">대화 시작</span>
+        </button>
+
+        <form class="text-form" id="textForm">
+          <input
+            type="text"
+            id="textInput"
+            placeholder="텍스트로 질문 입력..."
+            autocomplete="off"
+          />
+          <button type="submit" class="send-btn" id="sendBtn">전송</button>
+        </form>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

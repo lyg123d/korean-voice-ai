@@ -1,0 +1,32 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Node / Cloudflare
+node_modules/
+.cloudflare/
+dist/
+package-lock.json
+
+# Binaries & temp
+*.exe
+*.log
+*.tmp
+*.mp3
+*.webm
+*.wav
+
+# Secrets / env
+.env
+.env.*
+*.pem
+*.key
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
