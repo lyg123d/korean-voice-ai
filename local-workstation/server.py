@@ -1,5 +1,7 @@
 import asyncio
 import base64
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -9,6 +11,7 @@ import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import parse_qs
 
 # ---------------------------------------------------------------------------
 # Register CUDA 12 DLL directories (nvidia-cublas-cu12 / nvidia-cudnn-cu12)
@@ -52,8 +55,8 @@ _OUTBOUND_SSL_CTX = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 edge_tts.network.SSL_CTX = _OUTBOUND_SSL_CTX
 edge_tts.communicate.SSL_CTX = _OUTBOUND_SSL_CTX
 import httpx  # noqa: E402
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from faster_whisper import WhisperModel  # noqa: E402
 
@@ -157,6 +160,86 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Korean Voice AI Chat", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+# ---------------------------------------------------------------------------
+# Optional access password (set VOICE_CHAT_PASSWORD). Required whenever the
+# server is reachable from outside this PC (Cloudflare Tunnel / other devices),
+# otherwise anyone with the link could use this PC's GPU.
+# ---------------------------------------------------------------------------
+AUTH_PASSWORD = os.environ.get("VOICE_CHAT_PASSWORD", "").strip()
+AUTH_COOKIE = "vc_auth"
+AUTH_TOKEN = (
+    hmac.new(AUTH_PASSWORD.encode("utf-8"), b"korean-voice-ai-session", hashlib.sha256).hexdigest()
+    if AUTH_PASSWORD
+    else ""
+)
+AUTH_OPEN_PATHS = {"/login", "/api/health"}
+
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>음성 AI 대화 · 로그인</title>
+<style>
+body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+font-family:"Malgun Gothic",-apple-system,sans-serif;background:#070b14;color:#eef2ff}
+form{background:rgba(17,25,42,.85);border:1px solid rgba(148,163,184,.2);border-radius:16px;
+padding:28px;width:min(340px,90vw);display:flex;flex-direction:column;gap:12px}
+h1{font-size:1.1rem;margin:0}p{margin:0;color:#94a3b8;font-size:.85rem}
+input{height:44px;border-radius:10px;border:1px solid rgba(148,163,184,.3);background:#0f172a;
+color:#eef2ff;padding:0 12px;font-size:1rem}
+button{height:44px;border:none;border-radius:10px;background:linear-gradient(135deg,#0ea5e9,#4f46e5);
+color:#fff;font-weight:700;font-size:.95rem;cursor:pointer}.err{color:#fca5a5}
+</style></head><body>
+<form method="post" action="/login">
+<h1>음성 AI 대화</h1><p>이 PC의 로컬 AI에 접속하려면 비밀번호를 입력하세요.</p>
+__ERROR__
+<input type="password" name="password" placeholder="비밀번호" autofocus required />
+<button type="submit">접속</button>
+</form></body></html>"""
+
+
+def _is_authed(cookie_value: str | None) -> bool:
+    if not AUTH_PASSWORD:
+        return True
+    return bool(cookie_value) and hmac.compare_digest(cookie_value, AUTH_TOKEN)
+
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    if AUTH_PASSWORD and request.url.path not in AUTH_OPEN_PATHS:
+        if not _is_authed(request.cookies.get(AUTH_COOKIE)):
+            if request.method == "GET" and request.url.path == "/":
+                return RedirectResponse("/login", status_code=303)
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return await call_next(request)
+
+
+@app.get("/login")
+async def login_page():
+    if not AUTH_PASSWORD:
+        return RedirectResponse("/", status_code=303)
+    return HTMLResponse(LOGIN_HTML.replace("__ERROR__", ""))
+
+
+@app.post("/login")
+async def login_submit(request: Request):
+    if not AUTH_PASSWORD:
+        return RedirectResponse("/", status_code=303)
+    form = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    password = (form.get("password") or [""])[0]
+    if not hmac.compare_digest(password.encode("utf-8"), AUTH_PASSWORD.encode("utf-8")):
+        await asyncio.sleep(1.0)  # slow down guessing
+        return HTMLResponse(
+            LOGIN_HTML.replace("__ERROR__", '<p class="err">비밀번호가 맞지 않습니다.</p>'),
+            status_code=401,
+        )
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(
+        AUTH_COOKIE, AUTH_TOKEN, max_age=60 * 60 * 24 * 30, httponly=True, samesite="lax", secure=secure
+    )
+    return resp
 
 
 @app.get("/")
@@ -505,6 +588,9 @@ async def _handle_audio_turn(
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
+    if not _is_authed(ws.cookies.get(AUTH_COOKIE)):
+        await ws.close(code=1008)
+        return
     await ws.accept()
     session = SessionState(ws)
     logger.info("WebSocket client connected")

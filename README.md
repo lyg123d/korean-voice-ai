@@ -123,6 +123,13 @@ cd local-workstation
 
 다른 기기에서 `https://<이 PC의 내부망 IP>:8443` 으로 접속합니다. 처음 접속하면 "안전하지 않음" 경고가 뜨는데, 직접 만든 인증서라서 그렇습니다. **고급 → 계속 진행**을 누르면 마이크를 쓸 수 있습니다. (`start.ps1`을 쓰면 인증서 생성과 8443 서버 실행까지 자동으로 합니다.)
 
+#### 다른 네트워크(학교 밖, 집, LTE)에서 접속하기
+`start.ps1`을 실행하면 Cloudflare Tunnel로 `https://xxxx.trycloudflare.com` 외부 주소를 만들고, 접속 정보를 화면에 출력합니다.
+
+- **비밀번호 보호**: 이 PC의 GPU를 아무나 쓰지 못하도록, 외부·다른 기기에서 접속하면 로그인 화면이 먼저 나옵니다. 비밀번호는 처음 실행할 때 자동 생성되어 `local-workstation\.access_password`에 저장됩니다. 직접 정하려면 실행 전에 `$env:VOICE_CHAT_PASSWORD = "원하는비밀번호"`를 설정하세요.
+- **외부 주소는 실행할 때마다 바뀝니다** (Cloudflare 임시 터널).
+- **터널이 차단된 네트워크**: 학교·회사 방화벽이 Cloudflare Tunnel을 막으면 "연결 실패"로 표시됩니다. 이 경우 정책을 우회하지 말고 [docs/NETWORK_ADMIN_REQUEST.md](local-workstation/docs/NETWORK_ADMIN_REQUEST.md)를 관리자에게 전달해 허용을 받거나, 집처럼 차단되지 않은 네트워크에서 실행하세요.
+
 ### 2. Cloudflare Workers 배포 (`cloudflare-workers/`)
 
 **사전 요구사항**: Node.js 22.18+ (`cf` CLI)
