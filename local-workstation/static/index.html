@@ -2,87 +2,353 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>음성 AI 대화 · Muse Glimmer 1.5</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K-Voice AI · 실시간 한국어 음성 대화 서비스</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="conn-dot" id="connDot" title="연결 상태"></span>
-        <h1>음성 AI 대화</h1>
-        <span class="badge">Muse Glimmer 1.5 30B (IQ3) · Whisper Small CPU</span>
-      </div>
-      <div class="topbar-actions">
-        <select id="voiceSelect" class="voice-select" aria-label="음성 선택">
-          <option value="ko-KR-SunHiNeural">선희 (여성)</option>
-          <option value="ko-KR-InJoonNeural">인준 (남성)</option>
-        </select>
-        <button id="clearBtn" class="icon-btn" title="대화 초기화">초기화</button>
-      </div>
-    </header>
-
-    <main class="main">
-      <section class="orb-stage" aria-live="polite">
-        <div class="orb-wrap" id="orbWrap" data-state="idle">
-          <div class="volume-ring" id="volumeRing"></div>
-          <div class="orb-ring orb-ring-2"></div>
-          <div class="orb-ring orb-ring-1"></div>
-          <button class="orb" id="orbBtn" title="마이크 시작/중지">
-            <span class="orb-icon" id="orbIcon">
-              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="2" width="6" height="12" rx="3" />
-                <path d="M5 10a7 7 0 0 0 14 0" />
-                <line x1="12" y1="17" x2="12" y2="21" />
-                <line x1="8" y1="21" x2="16" y2="21" />
-              </svg>
-            </span>
-          </button>
-        </div>
-        <div class="state-label" id="stateLabel">대기 중</div>
-        <div class="state-hint" id="stateHint">마이크 버튼을 눌러 대화를 시작하세요</div>
-      </section>
-
-      <section class="chat-panel" id="chatLog" aria-label="대화 내역">
-        <div class="empty-msg" id="emptyMsg">
-          말씀하시거나 아래 입력창에 메시지를 입력하면<br />
-          Muse Glimmer 1.5가 한국어 음성과 텍스트로 대답합니다.
-        </div>
-      </section>
-    </main>
-
-    <footer class="controls">
-      <div class="mode-row">
-        <div class="mode-toggle" role="group" aria-label="대화 모드">
-          <button class="mode-btn active" id="modeAuto" data-mode="auto">자동 대화 (말 끝나면 자동 전송)</button>
-          <button class="mode-btn" id="modeManual" data-mode="manual">수동 버튼</button>
-        </div>
-        <button id="interruptBtn" class="interrupt-btn" disabled>말 끊기 / 중지</button>
-      </div>
-
-      <div class="action-row">
-        <button id="micBtn" class="mic-btn" title="마이크 시작/중지">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="2" width="6" height="12" rx="3" />
-            <path d="M5 10a7 7 0 0 0 14 0" />
-            <line x1="12" y1="17" x2="12" y2="21" />
+<body class="theme-local">
+  <!-- Sticky Navbar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="6" y1="9" x2="6" y2="15" />
+            <line x1="10" y1="5" x2="10" y2="19" />
+            <line x1="14" y1="8" x2="14" y2="16" />
+            <line x1="18" y1="10" x2="18" y2="14" />
           </svg>
-          <span id="micBtnLabel">대화 시작</span>
-        </button>
+        </span>
+        <span class="brand-name">K-Voice AI</span>
+        <span class="conn-pill">
+          <span class="conn-dot" id="connDot" title="연결 상태"></span>
+          <span>Local GPU</span>
+        </span>
+      </a>
 
-        <form class="text-form" id="textForm">
-          <input
-            type="text"
-            id="textInput"
-            placeholder="텍스트로 질문 입력..."
-            autocomplete="off"
-          />
-          <button type="submit" class="send-btn" id="sendBtn">전송</button>
-        </form>
+      <nav class="nav-links" aria-label="주요 메뉴">
+        <a href="#studio">실시간 체험</a>
+        <a href="#features">주요 기능</a>
+        <a href="#architecture">아키텍처</a>
+        <a href="#specs">성능 벤치마크</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="https://github.com/lyg123d/korean-voice-ai" target="_blank" rel="noopener" class="nav-ghost">GitHub</a>
+        <a href="#studio" class="nav-cta">바로 체험하기</a>
       </div>
-    </footer>
-  </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-inner">
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          ON-PREMISE LOCAL AI · MUSE GLIMMER 1.5 30B (IQ3)
+        </div>
+        <h1 class="hero-title">
+          말하는 순간 바로 이어지는<br />
+          <span class="gradient-text">실시간 한국어 음성 AI</span>
+        </h1>
+        <p class="hero-sub">
+          별도 클라우드 API 의존 없이 워크스테이션 RTX A4000(16GB)에서 직접 구동되는
+          <strong>Muse Glimmer 1.5 30B</strong>와 <strong>Whisper STT</strong>, 스트리밍 한국어 음성을 하나의 웹에서 경험하세요.
+        </p>
+
+        <div class="hero-actions">
+          <button type="button" id="heroStartBtn" class="btn-primary">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>음성 대화 시작하기</span>
+          </button>
+          <a href="#architecture" class="btn-secondary">기술 아키텍처 보기 →</a>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-value">0.14초</div>
+            <div class="kpi-label">LLM 첫 토큰 지연</div>
+            <div class="kpi-note">빈 thought 프리필 최적화</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value">13.3 GB</div>
+            <div class="kpi-label">100% GPU VRAM 적재</div>
+            <div class="kpi-note">RTX A4000 16GB 단독 구동</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value">25.9 tok/s</div>
+            <div class="kpi-label">실측 생성 속도</div>
+            <div class="kpi-note">Muse Glimmer 1.5 30B (IQ3)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Voice Studio -->
+    <section id="studio" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag">LIVE VOICE STUDIO</span>
+          <h2>실시간 음성 AI 스튜디오</h2>
+          <p>버튼을 눌러 자동 대화를 시작하거나, 아래 예시 질문으로 바로 대화해 보세요.</p>
+        </div>
+
+        <div class="studio-grid">
+          <!-- Left: Voice Orb & Controls -->
+          <div class="studio-card voice-pane">
+            <div class="pane-top">
+              <span class="engine-badge">Muse Glimmer 1.5 30B (IQ3) · Whisper Small CPU</span>
+              <select id="voiceSelect" class="voice-select" aria-label="음성 선택">
+                <option value="ko-KR-SunHiNeural">선희 (여성)</option>
+                <option value="ko-KR-InJoonNeural">인준 (남성)</option>
+              </select>
+            </div>
+
+            <div class="orb-stage" aria-live="polite">
+              <div class="orb-wrap" id="orbWrap" data-state="idle">
+                <div class="volume-ring" id="volumeRing"></div>
+                <div class="orb-ring orb-ring-2"></div>
+                <div class="orb-ring orb-ring-1"></div>
+                <button class="orb" id="orbBtn" title="마이크 시작/중지">
+                  <span class="orb-icon" id="orbIcon">
+                    <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="2" width="6" height="12" rx="3" />
+                      <path d="M5 10a7 7 0 0 0 14 0" />
+                      <line x1="12" y1="17" x2="12" y2="21" />
+                      <line x1="8" y1="21" x2="16" y2="21" />
+                    </svg>
+                  </span>
+                </button>
+              </div>
+              <div class="state-label" id="stateLabel">대기 중</div>
+              <div class="state-hint" id="stateHint">마이크 버튼을 눌러 대화를 시작하세요</div>
+            </div>
+
+            <div class="voice-controls">
+              <div class="mode-toggle" role="group" aria-label="대화 모드">
+                <button class="mode-btn active" id="modeAuto" data-mode="auto">자동 대화 (VAD)</button>
+                <button class="mode-btn" id="modeManual" data-mode="manual">수동 버튼</button>
+              </div>
+
+              <div class="btn-pair">
+                <button id="micBtn" class="mic-btn" title="마이크 시작/중지">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10a7 7 0 0 0 14 0" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
+                  </svg>
+                  <span id="micBtnLabel">대화 시작</span>
+                </button>
+                <button id="interruptBtn" class="interrupt-btn" disabled>말 끊기</button>
+              </div>
+            </div>
+
+            <div class="prompt-chips" aria-label="추천 질문">
+              <span class="chips-label">빠른 질문</span>
+              <div class="chips-list">
+                <button type="button" class="prompt-chip" data-prompt="오늘 점심 메뉴 추천해 줘">오늘 점심 메뉴 추천해 줘</button>
+                <button type="button" class="prompt-chip" data-prompt="파이썬 비동기를 쉽게 설명해 줘">파이썬 비동기를 쉽게 설명해 줘</button>
+                <button type="button" class="prompt-chip" data-prompt="면접 1분 자기소개 도와줘">면접 1분 자기소개 도와줘</button>
+                <button type="button" class="prompt-chip" data-prompt="가볍게 일상 대화하자">가볍게 일상 대화하자</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Chat Console -->
+          <div class="studio-card chat-pane">
+            <div class="pane-top chat-top">
+              <div>
+                <div class="pane-title">실시간 대화 로그</div>
+                <div class="pane-sub">음성 인식 결과와 AI 스트리밍 답변이 표시됩니다</div>
+              </div>
+              <button id="clearBtn" class="icon-btn" title="대화 초기화">초기화</button>
+            </div>
+
+            <div class="chat-panel" id="chatLog" aria-label="대화 내역">
+              <div class="empty-msg" id="emptyMsg">
+                <strong>아직 시작된 대화가 없습니다.</strong><br />
+                왼쪽 마이크 버튼을 눌러 말씀하시거나, 추천 질문 또는 아래 입력창으로 질문을 보내보세요.
+              </div>
+            </div>
+
+            <form class="text-form" id="textForm">
+              <input
+                type="text"
+                id="textInput"
+                placeholder="텍스트로 질문 입력 후 Enter..."
+                autocomplete="off"
+              />
+              <button type="submit" class="send-btn" id="sendBtn">전송</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag">CORE FEATURES</span>
+          <h2>자연스러운 한국어 음성 대화를 위한 설계</h2>
+          <p>음성 입력부터 답변 출력까지의 모든 지연 요소를 줄이고 안정적인 대화 흐름에 집중했습니다.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-icon">🎙️</div>
+            <h3>자동 발화 감지 (VAD)</h3>
+            <p>브라우저 Web Audio API로 말 시작과 끝을 자동 감지해, 버튼을 매번 누르지 않아도 자연스럽게 다음 턴으로 이어집니다.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">⚡</div>
+            <h3>문장 단위 스트리밍 TTS</h3>
+            <p>전체 답변이 완성되길 기다리지 않고 첫 문장이 만들어지는 즉시 한국어 음성으로 변환·재생해 체감 대기 시간을 크게 줄였습니다.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">🧠</div>
+            <h3>실시간 끼어들기 &amp; 멀티턴 기억</h3>
+            <p>AI가 말하는 도중에도 즉시 중지하고 새 질문을 던질 수 있으며, 최근 20개 대화 맥락을 유지해 자연스러운 대화를 이어갑니다.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">🔀</div>
+            <h3>로컬 · 클라우드 듀얼 아키텍처</h3>
+            <p>내 GPU 워크스테이션의 온프레미스 서버와 Cloudflare Workers AI 서버리스 배포본을 하나의 GitHub 저장소에서 함께 관리합니다.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture Section -->
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag">ARCHITECTURE</span>
+          <h2>실시간 4단계 음성 파이프라인</h2>
+          <p>로컬 GPU와 CPU 자원을 역할별로 분리해 16GB VRAM 한계 내에서 30B급 모델을 안정적으로 구동합니다.</p>
+        </div>
+
+        <div class="pipeline-grid">
+          <div class="pipe-step">
+            <div class="pipe-num">01</div>
+            <h3>음성 감지 · 캡처</h3>
+            <p>MediaRecorder + Web Audio AnalyserNode가 마이크 음성을 감지하고 무음 구간에서 자동 전송합니다.</p>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">02</div>
+            <h3>Whisper STT (CPU)</h3>
+            <p><code>faster-whisper small (int8)</code>을 Xeon 12코어 CPU에서 실행해 GPU VRAM 0MB로 한국어를 인식합니다.</p>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">03</div>
+            <h3>30B LLM 추론 (GPU)</h3>
+            <p><code>Muse Glimmer 1.5 (IQ3)</code>를 RTX A4000에 100% 적재하고 빈 thought 프리필로 0.14초 만에 답변을 시작합니다.</p>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">04</div>
+            <h3>스트리밍 TTS 재생</h3>
+            <p>문장 단위로 분할된 텍스트를 <code>edge-tts</code> 신경망 음성으로 합성해 WebSocket으로 즉시 전송·재생합니다.</p>
+          </div>
+        </div>
+
+        <div class="stack-bar">
+          <span class="stack-label">주요 기술 스택</span>
+          <div class="stack-tags">
+            <span>Python 3.12</span>
+            <span>FastAPI</span>
+            <span>WebSocket</span>
+            <span>Ollama</span>
+            <span>Muse Glimmer 1.5 (IQ3)</span>
+            <span>faster-whisper</span>
+            <span>edge-tts</span>
+            <span>TypeScript</span>
+            <span>Cloudflare Workers AI</span>
+            <span>GitHub</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Benchmark & Specs Section -->
+    <section id="specs" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag">BENCHMARKS &amp; SPECS</span>
+          <h2>실측 성능 비교 (로컬 워크스테이션 vs 클라우드)</h2>
+          <p>Intel Xeon w5-2455X · 128GB RAM · NVIDIA RTX A4000 (16GB VRAM) 환경과 Cloudflare Edge 실측 결과입니다.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>구성</th>
+                <th>대화 모델 (LLM)</th>
+                <th>음성 인식 (STT)</th>
+                <th>GPU VRAM 점유</th>
+                <th>첫 토큰 지연</th>
+                <th>첫 음성 출력</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="highlight-row">
+                <td><strong>로컬 현재 (온프레미스)</strong></td>
+                <td>Muse Glimmer 1.5 30B (IQ3)</td>
+                <td>Whisper small (CPU int8)</td>
+                <td>13.3 GB / 16 GB (100% GPU)</td>
+                <td><strong>0.14초</strong></td>
+                <td>2.92초</td>
+              </tr>
+              <tr>
+                <td>로컬 이전 (하이브리드)</td>
+                <td>Gemma 4 26B A4B (Q4_K_M)</td>
+                <td>Whisper small (CPU int8)</td>
+                <td>15.0 GB / 16 GB (80% GPU)</td>
+                <td>0.29초</td>
+                <td>2.79초</td>
+              </tr>
+              <tr>
+                <td>로컬 초기 (고속형)</td>
+                <td>EXAONE 3.5 7.8B (INT8)</td>
+                <td>Whisper turbo (GPU FP16)</td>
+                <td>10.7 GB / 16 GB (100% GPU)</td>
+                <td>0.08초</td>
+                <td>1.41초</td>
+              </tr>
+              <tr>
+                <td>Cloudflare Workers AI</td>
+                <td>Gemma 4 26B A4B (Edge)</td>
+                <td>Whisper large-v3-turbo</td>
+                <td>클라우드 GPU (0 MB)</td>
+                <td>0.67초</td>
+                <td>브라우저 TTS</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <div class="footer-brand">K-Voice AI · Local Workstation Edition</div>
+        <div class="footer-copy">현재 엔진: <code>batiai/muse-glimmer-1.5:iq3</code> · <code>faster-whisper small</code> · <code>edge-tts</code></div>
+      </div>
+      <div class="footer-links">
+        <a href="#top">맨 위로</a>
+        <a href="#studio">실시간 체험</a>
+        <a href="https://github.com/lyg123d/korean-voice-ai" target="_blank" rel="noopener">GitHub 저장소</a>
+      </div>
+    </div>
+  </footer>
 
   <script src="/static/app.js"></script>
 </body>

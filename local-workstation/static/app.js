@@ -642,6 +642,37 @@
     ws.send(JSON.stringify({ type: "text", text: txt }));
   });
 
+  // Homepage CTA & quick prompt chips
+  const heroStartBtn = document.getElementById("heroStartBtn");
+  if (heroStartBtn) {
+    heroStartBtn.addEventListener("click", () => {
+      const studio = document.getElementById("studio");
+      if (studio) studio.scrollIntoView({ behavior: "smooth" });
+      unlockAudio();
+      if (mode === "auto" && !autoConversationActive) {
+        autoConversationActive = true;
+        if (serverState === "idle" && !isPlayingAudio) {
+          startAutoListeningLoop();
+        }
+      }
+    });
+  }
+
+  document.querySelectorAll(".prompt-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const prompt = chip.getAttribute("data-prompt");
+      if (!prompt || !ws || ws.readyState !== WebSocket.OPEN) return;
+      unlockAudio();
+      stopAudioPlayback();
+      stopVadMonitor();
+      if (isCapturingUtterance) {
+        discardNextStop = true;
+        stopCurrentRecorder();
+      }
+      ws.send(JSON.stringify({ type: "text", text: prompt }));
+    });
+  });
+
   // Init
   preferredMime = detectAudioMime();
   setVisualState("idle");
