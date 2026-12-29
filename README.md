@@ -3,7 +3,7 @@
 한국어 실시간 음성 대화 웹 애플리케이션 모노레포입니다.  
 두 가지 실행 구성을 모두 포함하고 있습니다.
 
-1. **`local-workstation/`**: 워크스테이션 로컬 구동 버전 (**`Gemma 4 26B A4B` Q4 하이브리드 GPU/CPU + `Whisper small` CPU `int8` + `edge-tts`**)
+1. **`local-workstation/`**: 워크스테이션 로컬 구동 버전 (**`Muse Glimmer 1.5 30B (IQ3)` 100% GPU + `Whisper small` CPU `int8` + `edge-tts`**)
 2. **`cloudflare-workers/`**: Cloudflare Workers + Workers AI 클라우드 배포 버전 (**`Gemma 4 26B A4B` + `Whisper large-v3-turbo` + 브라우저 한국어 TTS**)
 
 > **라이브 데모 (Cloudflare Workers AI)**  
@@ -16,7 +16,7 @@
 | 항목 | `local-workstation/` (로컬) | `cloudflare-workers/` (클라우드) |
 | :--- | :--- | :--- |
 | **호스팅** | FastAPI + WebSocket (`http://localhost:8000`) | Cloudflare Workers (`*.workers.dev`, HTTPS) |
-| **대화 모델 (LLM)** | Ollama `gemma4:26b` (`Q4_K_M`, `think: false`) | `@cf/google/gemma-4-26b-a4b-it` (`enable_thinking: false`) |
+| **대화 모델 (LLM)** | Ollama `batiai/muse-glimmer-1.5:iq3` (빈 thought 프리필) | `@cf/google/gemma-4-26b-a4b-it` (`enable_thinking: false`) |
 | **음성 인식 (STT)** | `faster-whisper` (`small`, CPU `int8`, 12 threads) | `@cf/openai/whisper-large-v3-turbo` |
 | **음성 출력 (TTS)** | `edge-tts` (`ko-KR-SunHiNeural` / `ko-KR-InJoonNeural`) | Web Speech API (브라우저 내장 한국어 음성) |
 | **외부/모바일 접속** | `cloudflared` 터널 (`start.ps1`) | 도메인 없이 기본 HTTPS 즉시 제공 |
@@ -31,14 +31,15 @@
 - **RAM**: 128 GB
 - **GPU**: NVIDIA RTX A4000 (16 GB VRAM)
 
-### `Gemma 4 26B A4B` 양자화 및 VRAM 절감 전략
-`Gemma 4 26B A4B`는 전체 **26B 파라미터**, 토큰당 실제 연산 **~3.8B(Active 4B)** 구조의 MoE(Mixture-of-Experts) 모델입니다.
+### `Muse Glimmer 1.5 30B (IQ3)` 및 모델 비교 실측
+`Muse Glimmer 1.5`는 Meta의 30B 밀집형(Dense) 멀티모달 모델입니다. `batiai/muse-glimmer-1.5:iq3` 양자화(13.19 GB)를 적용해 **RTX A4000 16GB VRAM 안에 100% GPU 단독 적재**했습니다.  
+기본 `/api/chat` 경로에서는 Ollama의 `glimmer` 렌더러가 매 턴 510~996개의 숨은 추론 토큰(21~37초 지연)을 생성하므로, `/api/generate` (`raw: true`)에서 각 어시스턴트 턴 앞에 빈 thought 블록을 프리필해 **첫 토큰 지연을 0.14초로 단축**했습니다.
 
 | 구분 | 메모리/용량 | 비고 |
 | :--- | :---: | :--- |
-| 원본 정밀도 (`BF16`) | ~52 GB | 16GB VRAM 단독 구동 불가 |
-| 양자화 (`Q4_K_M`, 4-bit K-quant) | **~17 GB** | 원본 대비 약 **67% 용량 절감** |
-| **실측 GPU VRAM 점유** | **15,359 MiB / 16,376 MiB** (~15.0 GB) | **`ollama ps`: GPU 80% / CPU 20% 하이브리드** |
+| `Muse Glimmer 1.5 30B` 원본 (`BF16`) | ~65 GB | 16GB VRAM 단독 구동 불가 |
+| **`Muse Glimmer 1.5 30B (IQ3)` (현재 로컬)** | **13.19 GB** (실측 **13,582 MiB / 16,376 MiB**) | **100% GPU 적재**, 여유 VRAM 약 2.7 GB |
+| 이전 `Gemma 4 26B A4B` (`Q4_K_M`) | ~17 GB (실측 15,359 MiB / 16,376 MiB) | GPU 80% / CPU 20% 하이브리드 |
 | Whisper STT VRAM 점유 | **0 MB** | `Whisper small (int8)`을 Xeon 12코어 CPU로 분리 |
 | TTS VRAM 점유 | **0 MB** | `edge-tts` 사용 |
 
@@ -46,9 +47,9 @@
 
 | 구성 | LLM 생성 속도 | STT 지연 | LLM 첫 토큰 (STT 후) | 첫 음성 출력 (TTFA) | 전체 완료 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **로컬: `EXAONE 3.5 7.8B INT8` + `Whisper turbo GPU`** | — | 0.65초 | 0.08초 | 1.41초 | 2.28초 (2문장) |
-| **로컬: `Gemma 4 26B Q4` + `Whisper turbo CPU`** | **73.5 tok/s** (0.64초) | 4.59초 | 0.39초 | 5.55초 | 7.65초 (3문장) |
-| **로컬 최종: `Gemma 4 26B Q4` + `Whisper small CPU`** | **73.5 tok/s** (0.64초) | **1.96초** | **0.29초** | **2.79초** | **4.05초** (3문장) |
+| **로컬 현재: `Muse Glimmer 1.5 30B (IQ3)` + `Whisper small CPU`** | **25.9 tok/s** | **2.09초** | **0.14초** | **2.92초** | **5.25초** (3문장) |
+| **로컬 이전: `Gemma 4 26B Q4` + `Whisper small CPU`** | 73.5 tok/s | 1.96초 | 0.29초 | 2.79초 | 4.05초 (3문장) |
+| **로컬 초기: `EXAONE 3.5 7.8B INT8` + `Whisper turbo GPU`** | — | 0.65초 | 0.08초 | 1.41초 | 2.28초 (2문장) |
 | **Cloudflare: `Gemma 4 26B A4B` + `Whisper turbo`** | ~0.67초 TTFT | 1.43~2.43초 | 0.67초 | — | 0.93초 (LLM 단독) |
 
 ---
@@ -98,7 +99,7 @@ korean-voice-ai/
 
 ```powershell
 # 1) Ollama 모델 다운로드
-ollama pull gemma4:26b
+ollama pull batiai/muse-glimmer-1.5:iq3
 
 # 2) Python 3.12 가상환경 생성 및 의존성 설치
 cd local-workstation

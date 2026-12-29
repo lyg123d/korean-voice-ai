@@ -61,7 +61,7 @@
     listening: { label: "듣는 중", hint: "말씀하세요. 말이 끝나면 자동 전송됩니다." },
     recording: { label: "녹음 중", hint: "말을 마치면 버튼을 다시 눌러 전송하세요." },
     transcribing: { label: "인식 중", hint: "Whisper가 음성을 텍스트로 변환하고 있습니다..." },
-    thinking: { label: "생각 중", hint: "Gemma 4 26B가 답변을 생성하고 있습니다..." },
+    thinking: { label: "생각 중", hint: "Muse Glimmer 1.5가 답변을 생성하고 있습니다..." },
     speaking: { label: "말하는 중", hint: "끼어들려면 '말 끊기 / 중지' 버튼을 누르세요." },
   };
 
@@ -144,7 +144,7 @@
   }
 
   function startNewAiMessage() {
-    const { el, content } = appendMessage("assistant", "", "Gemma 4 26B");
+    const { el, content } = appendMessage("assistant", "", "Muse Glimmer 1.5");
     activeAiMsgEl = el;
     activeAiTextEl = content;
     activeAiText = "";

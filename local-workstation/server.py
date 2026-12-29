@@ -67,9 +67,9 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 OLLAMA_BASE_URL = "http://127.0.0.1:11434"
-OLLAMA_CHAT_URL = f"{OLLAMA_BASE_URL}/api/chat"
+OLLAMA_GENERATE_URL = f"{OLLAMA_BASE_URL}/api/generate"
 OLLAMA_TAGS_URL = f"{OLLAMA_BASE_URL}/api/tags"
-OLLAMA_MODEL = "gemma4:26b"
+OLLAMA_MODEL = "batiai/muse-glimmer-1.5:iq3"
 
 WHISPER_MODEL_SIZE = "small"
 WHISPER_DEVICE = "cpu"
@@ -103,21 +103,38 @@ whisper_lock = asyncio.Lock()
 http_client: httpx.AsyncClient | None = None
 
 
+def _format_glimmer_prompt(messages: list[dict[str, str]]) -> str:
+    """Format messages using Muse Glimmer's native control tokens with an empty
+    thought block on every assistant turn so multi-turn memory works cleanly
+    and the model answers immediately instead of spending 20-35s thinking.
+    Note: omit <|begin_of_text|> because add_bos_token=True in the GGUF."""
+    parts: list[str] = []
+    for msg in messages:
+        if msg["role"] == "assistant":
+            parts.append(
+                f"<|start|>thought<|message|>\n<|eot|><|start|>assistant<|message|>{msg['content']}<|eot|>"
+            )
+        else:
+            parts.append(f"<|start|>{msg['role']}<|message|>{msg['content']}<|eot|>")
+    parts.append("<|start|>thought<|message|>\n<|eot|><|start|>assistant<|message|>")
+    return "".join(parts)
+
+
 async def _warmup_ollama() -> None:
-    """Preload EXAONE 3.5 INT8 into GPU VRAM with keep_alive=30m."""
+    """Preload Muse Glimmer 1.5 IQ3 into GPU VRAM with keep_alive=30m."""
     if http_client is None:
         return
     try:
         logger.info("Warming up Ollama model: %s", OLLAMA_MODEL)
         payload = {
             "model": OLLAMA_MODEL,
-            "messages": [{"role": "user", "content": "안녕"}],
+            "prompt": _format_glimmer_prompt([{"role": "user", "content": "안녕"}]),
+            "raw": True,
             "stream": False,
-            "think": False,
             "keep_alive": "30m",
             "options": {"num_predict": 1, "num_ctx": 4096},
         }
-        resp = await http_client.post(OLLAMA_CHAT_URL, json=payload, timeout=120.0)
+        resp = await http_client.post(OLLAMA_GENERATE_URL, json=payload, timeout=120.0)
         if resp.status_code == 200:
             logger.info("Ollama model warmed up and resident in VRAM.")
         else:
@@ -469,13 +486,16 @@ async def _run_llm_and_tts(
         ]
         payload = {
             "model": OLLAMA_MODEL,
-            "messages": messages,
+            "prompt": _format_glimmer_prompt(messages),
+            "raw": True,
             "stream": True,
-            "think": False,
             "keep_alive": "30m",
             "options": {
-                "temperature": 0.7,
+                "temperature": 0.5,
+                "repeat_penalty": 1.1,
                 "num_ctx": 4096,
+                "num_predict": 384,
+                "stop": ["<|eot|>", "<|end_of_text|>", "<|start|>"],
             },
         }
 
@@ -485,7 +505,7 @@ async def _run_llm_and_tts(
         is_first_chunk = True
 
         try:
-            async with client.stream("POST", OLLAMA_CHAT_URL, json=payload) as resp:
+            async with client.stream("POST", OLLAMA_GENERATE_URL, json=payload) as resp:
                 if resp.status_code != 200:
                     err_body = (await resp.aread()).decode("utf-8", errors="ignore")
                     raise RuntimeError(f"Ollama HTTP {resp.status_code}: {err_body[:300]}")
@@ -496,8 +516,7 @@ async def _run_llm_and_tts(
                     if not line:
                         continue
                     data = json.loads(line)
-                    msg = data.get("message") or {}
-                    token = msg.get("content", "")
+                    token = data.get("response", "")
                     if token:
                         if first_token_at is None:
                             first_token_at = time.perf_counter()
