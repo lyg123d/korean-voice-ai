@@ -38,11 +38,19 @@ def _register_cuda12_dlls() -> list[str]:
 
 _CUDA_DLL_DIRS = _register_cuda12_dlls()
 
+import ssl  # noqa: E402
+
 import truststore  # noqa: E402
-
-truststore.inject_into_ssl()
-
 import edge_tts  # noqa: E402
+import edge_tts.communicate  # noqa: E402
+import edge_tts.network  # noqa: E402
+
+# Use the Windows/OS certificate store ONLY for outbound edge-tts connections
+# (needed behind TLS-inspecting proxies). A global truststore.inject_into_ssl()
+# breaks uvicorn's server-side HTTPS (--ssl-certfile) used for LAN access.
+_OUTBOUND_SSL_CTX = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+edge_tts.network.SSL_CTX = _OUTBOUND_SSL_CTX
+edge_tts.communicate.SSL_CTX = _OUTBOUND_SSL_CTX
 import httpx  # noqa: E402
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402

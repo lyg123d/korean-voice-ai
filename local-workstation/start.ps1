@@ -48,6 +48,17 @@ if (-not (Test-Path $VenvPython)) {
 Write-Host "FastAPI 음성 대화 서버 시작 중 (http://127.0.0.1:8000)..."
 $serverProc = Start-Process -FilePath $VenvPython -ArgumentList "-m uvicorn server:app --host 0.0.0.0 --port 8000" -WorkingDirectory $ProjectDir -PassThru
 
+# 같은 네트워크의 다른 기기(노트북/휴대폰)용 HTTPS 서버 (브라우저 마이크는 HTTPS에서만 동작)
+$CertFile = Join-Path $ProjectDir "certs\cert.pem"
+$KeyFile = Join-Path $ProjectDir "certs\key.pem"
+if (-not (Test-Path $CertFile)) {
+    Write-Host "내부망 HTTPS 인증서 생성 중..."
+    & $VenvPython (Join-Path $ProjectDir "make_cert.py")
+}
+Start-Process -FilePath $VenvPython -ArgumentList "-m uvicorn server:app --host 0.0.0.0 --port 8443 --ssl-keyfile certs\key.pem --ssl-certfile certs\cert.pem" -WorkingDirectory $ProjectDir | Out-Null
+$LanIps = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" }).IPAddress
+foreach ($ip in $LanIps) { Write-Host "다른 기기 접속 주소: https://${ip}:8443" }
+
 # Wait for server health
 for ($i = 0; $i -lt 30; $i++) {
     try {

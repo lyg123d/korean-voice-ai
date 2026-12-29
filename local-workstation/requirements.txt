@@ -8,4 +8,5 @@ nvidia-cudnn-cu12
 edge-tts>=7.0.0
 httpx>=0.28.0
 truststore>=0.10.0
+cryptography>=42.0.0
 numpy>=1.26.0

@@ -110,7 +110,18 @@ python -m venv .venv
 ```
 
 브라우저에서 `http://localhost:8000`으로 접속하세요.  
-*(사내/학교 TLS 검사 프록시 환경에서도 동작하도록 `truststore.inject_into_ssl()`이 기본 적용되어 있습니다.)*
+*(사내/학교 TLS 검사 프록시 환경에서도 동작하도록 `edge-tts` 외부 연결에만 OS 인증서 저장소(`truststore`)를 사용합니다.)*
+
+#### 같은 네트워크의 다른 기기(노트북·휴대폰)에서 접속하기
+브라우저는 HTTPS(또는 localhost)에서만 마이크를 허용하므로, 내부망용 자체 서명 인증서로 HTTPS 서버를 함께 띄웁니다.
+
+```powershell
+cd local-workstation
+.\.venv\Scripts\python make_cert.py          # certs\cert.pem, certs\key.pem 생성 (localhost + 이 PC의 내부망 IP)
+.\.venv\Scripts\python -m uvicorn server:app --host 0.0.0.0 --port 8443 --ssl-keyfile certs\key.pem --ssl-certfile certs\cert.pem
+```
+
+다른 기기에서 `https://<이 PC의 내부망 IP>:8443` 으로 접속합니다. 처음 접속하면 "안전하지 않음" 경고가 뜨는데, 직접 만든 인증서라서 그렇습니다. **고급 → 계속 진행**을 누르면 마이크를 쓸 수 있습니다. (`start.ps1`을 쓰면 인증서 생성과 8443 서버 실행까지 자동으로 합니다.)
 
 ### 2. Cloudflare Workers 배포 (`cloudflare-workers/`)
 
